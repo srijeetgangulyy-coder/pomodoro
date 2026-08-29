@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ledger — a focus timer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #121822;
+    --surface: #1b2430;
+    --surface-raised: #212c3a;
+    --line: rgba(255,255,255,0.07);
+    --line-strong: rgba(255,255,255,0.14);
+    --text: #eef2f6;
+    --text-muted: #8b9bad;
+    --text-faint: #5b6b7d;
+    --amber: #e8b34c;
+    --amber-dim: rgba(232,179,76,0.14);
+    --teal: #5fb89c;
+    --teal-dim: rgba(95,184,156,0.14);
+  }
+
+  * { box-sizing: border-box; }
+
+  body{
+    margin:0;
+    min-height:100vh;
+    background:
+      radial-gradient(ellipse at top, rgba(232,179,76,0.05), transparent 60%),
+      var(--bg);
+    background-image:
+      linear-gradient(var(--line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--line) 1px, transparent 1px),
+      radial-gradient(ellipse at top, rgba(232,179,76,0.05), transparent 60%);
+    background-size: 28px 28px, 28px 28px, 100% 100%;
+    background-position: -1px -1px, -1px -1px, 0 0;
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    display:flex;
+    justify-content:center;
+    padding: 48px 20px 80px;
+  }
+
+  .page{
+    width:100%;
+    max-width: 460px;
+  }
+
+  /* header */
+  .masthead{
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    margin-bottom: 34px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--line-strong);
+  }
+  .masthead h1{
+    font-family:'Fraunces', serif;
+    font-optical-sizing:auto;
+    font-weight:600;
+    font-size: 26px;
+    letter-spacing: -0.01em;
+    margin:0;
+  }
+  .masthead .date{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: var(--text-muted);
+    letter-spacing: 0.02em;
+  }
+
+  /* timer card */
+  .card{
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    border-radius: 18px;
+    padding: 34px 28px 28px;
+    box-shadow: 0 24px 60px -30px rgba(0,0,0,0.6);
+    position:relative;
+    overflow:hidden;
+  }
+  .card::before{
+    content:"";
+    position:absolute;
+    top:0; left:0; right:0;
+    height:3px;
+    background: linear-gradient(90deg, var(--amber), var(--teal));
+    opacity:0.85;
+  }
+
+  .mode-row{
+    display:flex;
+    justify-content:center;
+    gap:8px;
+    margin-bottom: 30px;
+  }
+  .mode-pill{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--line-strong);
+    color: var(--text-faint);
+    background: transparent;
+  }
+  .mode-pill.active.study{
+    color: var(--amber);
+    border-color: rgba(232,179,76,0.4);
+    background: var(--amber-dim);
+  }
+  .mode-pill.active.break{
+    color: var(--teal);
+    border-color: rgba(95,184,156,0.4);
+    background: var(--teal-dim);
+  }
+
+  /* the ring — signature element */
+  .ring-wrap{
+    position:relative;
+    width: 260px;
+    height: 260px;
+    margin: 0 auto 30px;
+  }
+  svg.ring{
+    width:100%;
+    height:100%;
+    transform: rotate(-90deg);
+  }
+  .ring-track{
+    fill:none;
+    stroke: var(--line);
+    stroke-width: 2;
+  }
+  .ring-ticks line{
+    stroke: var(--line-strong);
+    stroke-width: 1;
+  }
+  .ring-ticks line.major{
+    stroke: var(--text-faint);
+    stroke-width: 1.5;
+  }
+  .ring-progress{
+    fill:none;
+    stroke: var(--amber);
+    stroke-width: 3;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 1s linear, stroke 0.4s ease;
+  }
+  .ring-progress.break{ stroke: var(--teal); }
+
+  .ring-center{
+    position:absolute;
+    inset:0;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    text-align:center;
+  }
+  .ring-time{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 52px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .ring-label{
+    font-family:'Inter', sans-serif;
+    font-size: 12px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    margin-top: 6px;
+  }
+  .ring-session{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--text-faint);
+    margin-top: 12px;
+  }
+
+  /* controls */
+  .controls{
+    display:flex;
+    gap: 10px;
+    justify-content:center;
+  }
+  button{
+    font-family:'Inter', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    border-radius: 10px;
+    padding: 12px 22px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface-raised);
+    color: var(--text);
+    cursor:pointer;
+    transition: all 0.15s ease;
+  }
+  button:hover{ border-color: var(--text-faint); transform: translateY(-1px); }
+  button:active{ transform: translateY(0); }
+  button:focus-visible{ outline: 2px solid var(--amber); outline-offset: 2px; }
+  button.primary{
+    background: var(--amber);
+    border-color: var(--amber);
+    color: #1c1400;
+    flex:1;
+  }
+  button.primary.is-break{
+    background: var(--teal);
+    border-color: var(--teal);
+    color: #072019;
+  }
+  button.ghost{ background: transparent; color: var(--text-muted); }
+
+  .settings{
+    display:flex;
+    justify-content:center;
+    gap: 18px;
+    margin-top: 22px;
+    padding-top: 18px;
+    border-top: 1px dashed var(--line);
+  }
+  .settings label{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap: 4px;
+    font-size: 10px;
+    color: var(--text-faint);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+  .settings input{
+    width: 52px;
+    text-align:center;
+    background: var(--surface-raised);
+    border: 1px solid var(--line-strong);
+    border-radius: 6px;
+    color: var(--text);
+    font-family:'JetBrains Mono', monospace;
+    font-size: 13px;
+    padding: 6px 4px;
+  }
+  .settings input:focus-visible{ outline: 2px solid var(--amber); }
+
+  /* ledger / daily tracking */
+  .ledger{
+    margin-top: 26px;
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    border-radius: 18px;
+    padding: 24px 26px 26px;
+  }
+  .ledger h2{
+    font-family:'Fraunces', serif;
+    font-weight: 500;
+    font-size: 16px;
+    margin: 0 0 4px;
+  }
+  .ledger .sub{
+    font-size: 12px;
+    color: var(--text-faint);
+    margin-bottom: 18px;
+  }
+
+  .stat-row{
+    display:flex;
+    gap: 14px;
+    margin-bottom: 20px;
+  }
+  .stat{
+    flex:1;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px 14px 12px;
+  }
+  .stat .num{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 22px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .stat.study-stat .num{ color: var(--amber); }
+  .stat.break-stat .num{ color: var(--teal); }
+  .stat .lbl{
+    font-size: 10px;
+    color: var(--text-faint);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-top: 4px;
+  }
+
+  .bar{
+    height: 10px;
+    border-radius: 999px;
+    background: var(--surface-raised);
+    overflow:hidden;
+    display:flex;
+    margin-bottom: 14px;
+  }
+  .bar .seg-study{ background: var(--amber); height:100%; }
+  .bar .seg-break{ background: var(--teal); height:100%; }
+
+  .stamps{
+    display:flex;
+    flex-wrap:wrap;
+    gap: 6px;
+  }
+  .stamp{
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    border: 1px solid var(--line-strong);
+  }
+  .stamp.study{ background: var(--amber-dim); border-color: rgba(232,179,76,0.5); }
+  .stamp.break{ background: var(--teal-dim); border-color: rgba(95,184,156,0.5); }
+  .stamp.empty{ background: transparent; border-style: dashed; border-color: var(--line); }
+
+  .empty-note{
+    font-size: 12px;
+    color: var(--text-faint);
+    font-style: italic;
+  }
+
+  footer.note{
+    text-align:center;
+    font-size: 11px;
+    color: var(--text-faint);
+    margin-top: 20px;
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    .ring-progress{ transition:none; }
+    button{ transition:none; }
+  }
+
+  @media (max-width: 400px){
+    .ring-wrap{ width: 220px; height: 220px; }
+    .ring-time{ font-size: 44px; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="masthead">
+    <h1>Ledger</h1>
+    <div class="date" id="dateLabel"></div>
+  </div>
+
+  <div class="card">
+    <div class="mode-row">
+      <span class="mode-pill study" id="pillStudy">Study</span>
+      <span class="mode-pill break" id="pillShort">Short break</span>
+      <span class="mode-pill break" id="pillLong">Long break</span>
+    </div>
+
+    <div class="ring-wrap">
+      <svg class="ring" viewBox="0 0 260 260">
+        <circle class="ring-track" cx="130" cy="130" r="118"></circle>
+        <g class="ring-ticks" id="ticks"></g>
+        <circle class="ring-progress" id="ringProgress" cx="130" cy="130" r="118"
+                stroke-dasharray="741.5" stroke-dashoffset="0"></circle>
+      </svg>
+      <div class="ring-center">
+        <div class="ring-time" id="timeLabel">25:00</div>
+        <div class="ring-label" id="modeLabel">Focus session</div>
+        <div class="ring-session" id="sessionLabel">Session 1 · round 1 of 4</div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button class="ghost" id="resetBtn">Reset</button>
+      <button class="primary" id="startBtn">Start</button>
+      <button class="ghost" id="skipBtn">Skip</button>
+    </div>
+
+    <div class="settings">
+      <label>Study
+        <input type="number" id="studyLen" value="25" min="1" max="90">
+      </label>
+      <label>Short
+        <input type="number" id="shortLen" value="5" min="1" max="30">
+      </label>
+      <label>Long
+        <input type="number" id="longLen" value="15" min="1" max="60">
+      </label>
+    </div>
+  </div>
+
+  <div class="ledger">
+    <h2>Today's ledger</h2>
+    <div class="sub" id="ledgerDate">—</div>
+
+    <div class="stat-row">
+      <div class="stat study-stat">
+        <div class="num" id="studyTotal">0h 00m</div>
+        <div class="lbl">Studied</div>
+      </div>
+      <div class="stat break-stat">
+        <div class="num" id="breakTotal">0h 00m</div>
+        <div class="lbl">On break</div>
+      </div>
+    </div>
+
+    <div class="bar" id="proportionBar"></div>
+
+    <div class="stamps" id="stamps"></div>
+    <div class="empty-note" id="emptyNote">No sessions completed yet today — start the timer above.</div>
+  </div>
+
+  <footer class="note">Tracking resets when this page is closed or reloaded.</footer>
+</div>
+
+<script>
+(function(){
+  // ---------- state ----------
+  const state = {
+    mode: 'study',           // 'study' | 'short' | 'long'
+    round: 1,                 // study rounds completed toward a long break (1-4)
+    sessionCount: 1,
+    running: false,
+    remaining: 25 * 60,
+    total: 25 * 60,
+    timerId: null,
+    log: []                   // { type: 'study'|'short'|'long', minutes: n }
+  };
+
+  const lens = () => ({
+    study: parseInt(studyLen.value, 10) * 60,
+    short: parseInt(shortLen.value, 10) * 60,
+    long: parseInt(longLen.value, 10) * 60
+  });
+
+  // ---------- elements ----------
+  const timeLabel = document.getElementById('timeLabel');
+  const modeLabel = document.getElementById('modeLabel');
+  const sessionLabel = document.getElementById('sessionLabel');
+  const startBtn = document.getElementById('startBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const skipBtn = document.getElementById('skipBtn');
+  const studyLen = document.getElementById('studyLen');
+  const shortLen = document.getElementById('shortLen');
+  const longLen = document.getElementById('longLen');
+  const pillStudy = document.getElementById('pillStudy');
+  const pillShort = document.getElementById('pillShort');
+  const pillLong = document.getElementById('pillLong');
+  const ringProgress = document.getElementById('ringProgress');
+  const dateLabel = document.getElementById('dateLabel');
+  const ledgerDate = document.getElementById('ledgerDate');
+  const studyTotal = document.getElementById('studyTotal');
+  const breakTotal = document.getElementById('breakTotal');
+  const proportionBar = document.getElementById('proportionBar');
+  const stampsEl = document.getElementById('stamps');
+  const emptyNote = document.getElementById('emptyNote');
+  const ticksEl = document.getElementById('ticks');
+
+  const CIRC = 2 * Math.PI * 118;
+  ringProgress.setAttribute('stroke-dasharray', CIRC.toFixed(1));
+
+  // draw tick marks around the ring (60 ticks, every 5th is major)
+  for (let i = 0; i < 60; i++){
+    const angle = (i / 60) * 2 * Math.PI;
+    const major = i % 5 === 0;
+    const rOuter = 118;
+    const rInner = major ? 108 : 112;
+    const x1 = 130 + rOuter * Math.cos(angle);
+    const y1 = 130 + rOuter * Math.sin(angle);
+    const x2 = 130 + rInner * Math.cos(angle);
+    const y2 = 130 + rInner * Math.sin(angle);
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', x1.toFixed(2));
+    line.setAttribute('y1', y1.toFixed(2));
+    line.setAttribute('x2', x2.toFixed(2));
+    line.setAttribute('y2', y2.toFixed(2));
+    if (major) line.classList.add('major');
+    ticksEl.appendChild(line);
+  }
+
+  // ---------- dates ----------
+  const now = new Date();
+  const fmtOpts = { weekday: 'short', month: 'short', day: 'numeric' };
+  dateLabel.textContent = now.toLocaleDateString(undefined, fmtOpts);
+  ledgerDate.textContent = now.toLocaleDateString(undefined, fmtOpts);
+
+  // ---------- core render ----------
+  function fmt(sec){
+    const m = Math.floor(sec / 60).toString().padStart(2, '0');
+    const s = Math.floor(sec % 60).toString().padStart(2, '0');
+    return m + ':' + s;
+  }
+
+  function modeMeta(mode){
+    if (mode === 'study') return { label: 'Focus session', isBreak: false };
+    if (mode === 'short') return { label: 'Short break', isBreak: true };
+    return { label: 'Long break', isBreak: true };
+  }
+
+  function render(){
+    timeLabel.textContent = fmt(state.remaining);
+    const meta = modeMeta(state.mode);
+    modeLabel.textContent = meta.label;
+    sessionLabel.textContent = 'Session ' + state.sessionCount + ' · round ' + state.round + ' of 4';
+
+    [pillStudy, pillShort, pillLong].forEach(p => p.classList.remove('active'));
+    if (state.mode === 'study'){ pillStudy.classList.add('active','study'); }
+    if (state.mode === 'short'){ pillShort.classList.add('active','break'); }
+    if (state.mode === 'long'){ pillLong.classList.add('active','break'); }
+
+    ringProgress.classList.toggle('break', meta.isBreak);
+    startBtn.classList.toggle('is-break', meta.isBreak);
+
+    const progress = 1 - (state.remaining / state.total);
+    ringProgress.setAttribute('stroke-dashoffset', (CIRC * progress).toFixed(1));
+
+    startBtn.textContent = state.running ? 'Pause' : (state.remaining === state.total ? 'Start' : 'Resume');
+
+    renderLedger();
+  }
+
+  function renderLedger(){
+    const studySecs = state.log.filter(e => e.type === 'study').reduce((a,b)=>a+b.seconds,0);
+    const breakSecs = state.log.filter(e => e.type !== 'study').reduce((a,b)=>a+b.seconds,0);
+
+    studyTotal.textContent = toHM(studySecs);
+    breakTotal.textContent = toHM(breakSecs);
+
+    const totalSecs = studySecs + breakSecs;
+    proportionBar.innerHTML = '';
+    if (totalSecs > 0){
+      const segStudy = document.createElement('div');
+      segStudy.className = 'seg-study';
+      segStudy.style.width = ((studySecs/totalSecs)*100).toFixed(1) + '%';
+      const segBreak = document.createElement('div');
+      segBreak.className = 'seg-break';
+      segBreak.style.width = ((breakSecs/totalSecs)*100).toFixed(1) + '%';
+      proportionBar.appendChild(segStudy);
+      proportionBar.appendChild(segBreak);
+    }
+
+    stampsEl.innerHTML = '';
+    if (state.log.length === 0){
+      emptyNote.style.display = 'block';
+    } else {
+      emptyNote.style.display = 'none';
+      state.log.forEach(entry => {
+        const s = document.createElement('div');
+        s.className = 'stamp ' + (entry.type === 'study' ? 'study' : 'break');
+        s.title = (entry.type === 'study' ? 'Study' : (entry.type === 'short' ? 'Short break' : 'Long break')) + ' · ' + Math.round(entry.seconds/60) + ' min';
+        stampsEl.appendChild(s);
+      });
+    }
+  }
+
+  function toHM(totalSeconds){
+    const totalMin = Math.round(totalSeconds / 60);
+    const h = Math.floor(totalMin / 60);
+    const m = totalMin % 60;
+    return h + 'h ' + m.toString().padStart(2,'0') + 'm';
+  }
+
+  // ---------- timer control ----------
+  function tick(){
+    if (state.remaining > 0){
+      state.remaining -= 1;
+      render();
+    } else {
+      completeSession();
+    }
+  }
+
+  function completeSession(){
+    stopInterval();
+    state.log.push({ type: state.mode, seconds: state.total });
+
+    if (state.mode === 'study'){
+      if (state.round >= 4){
+        state.round = 1;
+        setMode('long');
+      } else {
+        state.round += 1;
+        setMode('short');
+      }
+    } else {
+      state.sessionCount += 1;
+      setMode('study');
+    }
+    state.running = false;
+    render();
+  }
+
+  function setMode(mode){
+    state.mode = mode;
+    const L = lens();
+    state.total = L[mode];
+    state.remaining = L[mode];
+  }
+
+  function startInterval(){
+    state.timerId = setInterval(tick, 1000);
+  }
+  function stopInterval(){
+    clearInterval(state.timerId);
+    state.timerId = null;
+  }
+
+  startBtn.addEventListener('click', () => {
+    state.running = !state.running;
+    if (state.running){ startInterval(); } else { stopInterval(); }
+    render();
+  });
+
+  resetBtn.addEventListener('click', () => {
+    stopInterval();
+    state.running = false;
+    const L = lens();
+    state.total = L[state.mode];
+    state.remaining = L[state.mode];
+    render();
+  });
+
+  skipBtn.addEventListener('click', () => {
+    completeSession();
+  });
+
+  [studyLen, shortLen, longLen].forEach(input => {
+    input.addEventListener('change', () => {
+      if (!state.running){
+        const L = lens();
+        state.total = L[state.mode];
+        state.remaining = L[state.mode];
+        render();
+      }
+    });
+  });
+
+  // ---------- init ----------
+  setMode('study');
+  render();
+})();
+</script>
+</body>
+</html>
